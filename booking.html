@@ -57,7 +57,7 @@
     <div class="text-center mb-10">
       <h1 class="text-3xl sm:text-4xl font-black text-white mb-3">Schedule Your Sessions</h1>
       <p class="text-gray-400 text-sm sm:text-base max-w-lg mx-auto">
-        Select up to 3 days and times this month (all times in CST). No payment required.
+        Select up to 3 days and times over the next 6 months (all times in CST). Sessions are 45 minutes. No payment required.
       </p>
     </div>
 
@@ -69,7 +69,7 @@
         <!-- Contact Info -->
         <div class="space-y-4">
           <h2 class="text-sm font-bold text-gray-300 uppercase tracking-wider">1. Your Information</h2>
-          
+
           <div>
             <label class="block text-xs text-gray-400 mb-1.5">Full Name *</label>
             <input type="text" id="full_name" required
@@ -114,32 +114,30 @@
 
           <!-- Calendar + Time Picker Panel -->
           <div class="bg-black/40 border border-gray-800 rounded-2xl p-4 sm:p-6 grid md:grid-cols-12 gap-6">
-            
-            <!-- Left: Calendar Grid (7 cols) -->
+
+            <!-- Left: Calendar Grid -->
             <div class="md:col-span-7">
               <div class="flex items-center justify-between mb-4">
-                <h3 id="calendar-month-title" class="text-base font-bold text-white"></h3>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="prev-month"
+                    class="w-8 h-8 rounded-lg border border-gray-700 text-gray-300 hover:border-blue-500 disabled:opacity-30 disabled:cursor-not-allowed transition">‹</button>
+                  <h3 id="calendar-month-title" class="text-base font-bold text-white min-w-[130px] text-center"></h3>
+                  <button type="button" id="next-month"
+                    class="w-8 h-8 rounded-lg border border-gray-700 text-gray-300 hover:border-blue-500 disabled:opacity-30 disabled:cursor-not-allowed transition">›</button>
+                </div>
                 <span class="text-xs text-gray-400" id="active-slot-badge">Editing Session 1</span>
               </div>
 
-              <!-- Weekday Headers -->
               <div class="grid grid-cols-7 text-center text-[11px] font-semibold text-gray-500 uppercase mb-2">
-                <div>Sun</div>
-                <div>Mon</div>
-                <div>Tue</div>
-                <div>Wed</div>
-                <div>Thu</div>
-                <div>Fri</div>
-                <div>Sat</div>
+                <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
               </div>
 
-              <!-- Calendar Days -->
               <div id="calendar-grid" class="grid grid-cols-7 gap-1.5">
                 <!-- Injected via JS -->
               </div>
             </div>
 
-            <!-- Right: Available Times for Selected Date (5 cols) -->
+            <!-- Right: Available Times -->
             <div class="md:col-span-5 border-t md:border-t-0 md:border-l border-gray-800 pt-5 md:pt-0 md:pl-6 flex flex-col">
               <div class="mb-3">
                 <span class="block text-[11px] uppercase tracking-wider text-gray-500 font-semibold">Available Times</span>
@@ -176,8 +174,8 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
           </svg>
         </div>
-        <h3 class="text-xl font-bold text-white mb-2">Booking Received!</h3>
-        <p class="text-gray-400 text-sm mb-6">We’ll confirm your selected times shortly. Check your email for updates.</p>
+        <h3 class="text-xl font-bold text-white mb-2">Booking Confirmed!</h3>
+        <p class="text-gray-400 text-sm mb-6">Your sessions are confirmed.</p>
         <button onclick="location.reload()" class="text-sm text-blue-400 hover:text-blue-300 font-medium">
           Book another session
         </button>
@@ -193,63 +191,119 @@
 
     const WEB3FORMS_KEY = '06b0bff4-82b5-48ca-a1c7-dde406724229';
 
-    // Get current date/time strictly in CST (America/Chicago)
+    // ---------- AVAILABILITY SETTINGS (edit here) ----------
+    const MONTHS_AHEAD = 6;
+    const SESSION_MIN = 45;   // session length
+    const BUFFER_MIN = 15;    // gap after each session
+    const STEP_MIN = SESSION_MIN + BUFFER_MIN; // new slot every 60 min
+
+    // Times are minutes after midnight.
+    const WEEKDAY_WINDOWS = [
+      { start: 12 * 60, end: 15 * 60 + 30, step: STEP_MIN, dur: SESSION_MIN }, // 12:00 PM - 3:30 PM
+      { start: 19 * 60, end: 20 * 60,      step: STEP_MIN, dur: SESSION_MIN }  // 7:00 PM - 8:00 PM
+    ];
+    const WEEKEND_WINDOWS = [
+      { start: 11 * 60, end: 21 * 60, step: STEP_MIN, dur: SESSION_MIN }        // 11 AM - 9 PM
+    ];
+    // --------------------------------------------------------
+
     function getNowInCST() {
       const cstString = new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' });
       return new Date(cstString);
-    }
-
-    const cstNow = getNowInCST();
-    const currentYear = cstNow.getFullYear();
-    const currentMonth = cstNow.getMonth(); // 0-indexed
-    const todayDateNum = cstNow.getDate();
-    const lastDayOfMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-
-    // State: 3 session slots (index 0 = Day 1, index 1 = Day 2, index 2 = Day 3)
-    let sessionSelections = [null, null, null];
-    let activeSlotIndex = 0; // Which card (0, 1, or 2) is currently being edited
-    let viewedDateStr = null; // Currently highlighted date on the calendar
-
-    function formatHour(h) {
-      const period = h >= 12 ? 'PM' : 'AM';
-      const hour12 = h % 12 === 0 ? 12 : h % 12;
-      return `${hour12}:00 ${period}`;
     }
 
     function toDateStr(year, month, day) {
       return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
 
-    function getTimesForDate(dateObj) {
-      const dayOfWeek = dateObj.getDay(); // 0 = Sun, 6 = Sat
-      // M-F: 9 AM - 9 PM (last slot 8:00 PM) | Sat-Sun: 11 AM - 9 PM (last slot 8:00 PM)
-      const startHour = (dayOfWeek === 0 || dayOfWeek === 6) ? 11 : 9;
-      const endHour = 21;
-      const isToday = dateObj.getDate() === todayDateNum;
-      const nowCST = getNowInCST();
-
-      const times = [];
-      for (let h = startHour; h < endHour; h++) {
-        if (isToday && h <= nowCST.getHours()) {
-          continue; // Filter out past same-day hours
-        }
-        times.push(formatHour(h));
-      }
-      return times;
+    function formatTime(totalMin) {
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      const period = h >= 12 ? 'PM' : 'AM';
+      const hour12 = h % 12 === 0 ? 12 : h % 12;
+      return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
     }
 
-    // Find first bookable date (today if hours remain, otherwise tomorrow)
+    // State
+    let sessionSelections = [null, null, null];
+    let activeSlotIndex = 0;
+    let viewedDateStr = null;
+    let bookedSet = new Set(); // "YYYY-MM-DD|12:00 PM"
+    let months = [];
+    let monthIdx = 0;
+
+    const slotKey = (dateStr, time) => `${dateStr}|${time}`;
+
+    function getSlotsForDate(dateObj) {
+      const nowCST = getNowInCST();
+      const todayStr = toDateStr(nowCST.getFullYear(), nowCST.getMonth(), nowCST.getDate());
+      const dateStr = toDateStr(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+      if (dateStr < todayStr) return [];
+
+      const nowMin = nowCST.getHours() * 60 + nowCST.getMinutes();
+      const dow = dateObj.getDay();
+      const windows = (dow === 0 || dow === 6) ? WEEKEND_WINDOWS : WEEKDAY_WINDOWS;
+
+      const slots = [];
+      windows.forEach(w => {
+        for (let m = w.start; m + w.dur <= w.end; m += w.step) {
+          if (dateStr === todayStr && m <= nowMin) continue;
+          slots.push({ time: formatTime(m), duration: w.dur });
+        }
+      });
+      return slots;
+    }
+
+    function getFreeSlotsForDate(dateObj) {
+      const dateStr = toDateStr(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+      return getSlotsForDate(dateObj).filter(s => !bookedSet.has(slotKey(dateStr, s.time)));
+    }
+
+    function monthHasSlots(y, m) {
+      const last = new Date(y, m + 1, 0).getDate();
+      for (let d = 1; d <= last; d++) {
+        if (getSlotsForDate(new Date(y, m, d)).length > 0) return true;
+      }
+      return false;
+    }
+
+    function buildMonths() {
+      const now = getNowInCST();
+      const arr = [];
+      for (let i = 0; i <= MONTHS_AHEAD; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+        arr.push({ y: d.getFullYear(), m: d.getMonth() });
+      }
+      if (!monthHasSlots(arr[0].y, arr[0].m)) arr.shift();
+      return arr;
+    }
+
     function getDefaultDateStr() {
-      for (let d = todayDateNum; d <= lastDayOfMonth; d++) {
-        const testDate = new Date(currentYear, currentMonth, d);
-        if (getTimesForDate(testDate).length > 0) {
-          return toDateStr(currentYear, currentMonth, d);
+      for (let i = 0; i < months.length; i++) {
+        const { y, m } = months[i];
+        const last = new Date(y, m + 1, 0).getDate();
+        for (let d = 1; d <= last; d++) {
+          if (getFreeSlotsForDate(new Date(y, m, d)).length > 0) {
+            monthIdx = i;
+            return toDateStr(y, m, d);
+          }
         }
       }
       return null;
     }
 
-    // Render the 3 Session Cards (Day 1, Day 2, Day 3)
+    async function loadBookedSlots() {
+      try {
+        const { data, error } = await supabaseClient
+          .from('booked_slots')
+          .select('slot_date, slot_time');
+        if (error) throw error;
+        bookedSet = new Set(data.map(r => slotKey(r.slot_date, r.slot_time)));
+      } catch (err) {
+        console.warn('Could not load booked slots:', err);
+      }
+    }
+
     function renderSessionCards() {
       const container = document.getElementById('session-cards');
       container.innerHTML = '';
@@ -267,6 +321,9 @@
           activeSlotIndex = idx;
           if (slot && slot.date) {
             viewedDateStr = slot.date;
+            const [y, m] = slot.date.split('-').map(Number);
+            const i = months.findIndex(mo => mo.y === y && mo.m === m - 1);
+            if (i !== -1) monthIdx = i;
           }
           renderAll();
         });
@@ -306,36 +363,35 @@
       document.getElementById('active-slot-badge').textContent = `Selecting Day ${activeSlotIndex + 1}`;
     }
 
-    // Render Monthly Calendar Grid
     function renderCalendar() {
-      const monthName = cstNow.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const { y, m } = months[monthIdx];
+      const monthName = new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
       document.getElementById('calendar-month-title').textContent = monthName;
+      document.getElementById('prev-month').disabled = monthIdx === 0;
+      document.getElementById('next-month').disabled = monthIdx === months.length - 1;
 
       const grid = document.getElementById('calendar-grid');
       grid.innerHTML = '';
 
-      const firstWeekday = new Date(currentYear, currentMonth, 1).getDay();
+      const firstWeekday = new Date(y, m, 1).getDay();
+      const lastDay = new Date(y, m + 1, 0).getDate();
 
-      // Empty padding cells before the 1st of the month
       for (let i = 0; i < firstWeekday; i++) {
-        const blank = document.createElement('div');
-        grid.appendChild(blank);
+        grid.appendChild(document.createElement('div'));
       }
 
-      // Days 1 through end of month
-      for (let day = 1; day <= lastDayOfMonth; day++) {
-        const dateObj = new Date(currentYear, currentMonth, day);
-        const dateStr = toDateStr(currentYear, currentMonth, day);
-        const availableTimes = getTimesForDate(dateObj);
-        const isPastOrUnavailable = day < todayDateNum || availableTimes.length === 0;
+      for (let day = 1; day <= lastDay; day++) {
+        const dateObj = new Date(y, m, day);
+        const dateStr = toDateStr(y, m, day);
+        const unavailable = getFreeSlotsForDate(dateObj).length === 0;
         const isSelectedOnCalendar = viewedDateStr === dateStr;
         const isAssignedToSession = sessionSelections.some(s => s && s.date === dateStr);
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.disabled = isPastOrUnavailable;
+        btn.disabled = unavailable;
 
-        if (isPastOrUnavailable) {
+        if (unavailable) {
           btn.className = 'h-10 rounded-lg text-xs text-gray-700 cursor-not-allowed flex items-center justify-center';
           btn.textContent = day;
         } else {
@@ -348,7 +404,6 @@
             <span>${day}</span>
             ${isAssignedToSession ? `<span class="w-1.5 h-1.5 rounded-full ${isSelectedOnCalendar ? 'bg-white' : 'bg-blue-400'} mt-0.5"></span>` : ''}
           `;
-
           btn.addEventListener('click', () => {
             viewedDateStr = dateStr;
             renderAll();
@@ -359,7 +414,6 @@
       }
     }
 
-    // Render Time Pills for the currently viewed date
     function renderTimes() {
       const heading = document.getElementById('selected-date-heading');
       const grid = document.getElementById('time-slots-grid');
@@ -367,7 +421,7 @@
 
       if (!viewedDateStr) {
         heading.textContent = 'No dates remaining';
-        grid.innerHTML = `<p class="col-span-2 text-xs text-gray-500">No slots left this month.</p>`;
+        grid.innerHTML = `<p class="col-span-2 text-xs text-gray-500">No open slots right now.</p>`;
         return;
       }
 
@@ -376,10 +430,11 @@
       const label = dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       heading.textContent = label;
 
-      const times = getTimesForDate(dateObj);
+      const slots = getSlotsForDate(dateObj);
       const currentSlot = sessionSelections[activeSlotIndex];
 
-      times.forEach(time => {
+      slots.forEach(({ time, duration }) => {
+        const isBooked = bookedSet.has(slotKey(viewedDateStr, time));
         const isSelectedForActive = currentSlot && currentSlot.date === viewedDateStr && currentSlot.time === time;
         const isTakenByOtherSlot = sessionSelections.some(
           (s, i) => i !== activeSlotIndex && s && s.date === viewedDateStr && s.time === time
@@ -387,10 +442,14 @@
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.disabled = isTakenByOtherSlot;
         btn.textContent = time;
 
-        if (isTakenByOtherSlot) {
+        if (isBooked) {
+          btn.disabled = true;
+          btn.className = 'py-2 px-2 rounded-lg border border-gray-800/60 bg-gray-900/40 text-xs text-gray-600 cursor-not-allowed line-through';
+          btn.title = 'Already booked';
+        } else if (isTakenByOtherSlot) {
+          btn.disabled = true;
           btn.className = 'py-2 px-2 rounded-lg border border-gray-800/60 bg-gray-900/40 text-xs text-gray-600 cursor-not-allowed line-through';
           btn.title = 'Already selected in another session slot';
         } else {
@@ -404,10 +463,10 @@
             sessionSelections[activeSlotIndex] = {
               date: viewedDateStr,
               time: time,
-              label: label
+              label: label,
+              duration: duration
             };
 
-            // Auto-advance to the next empty session slot if available
             const nextEmpty = sessionSelections.findIndex(s => s === null);
             if (nextEmpty !== -1) {
               activeSlotIndex = nextEmpty;
@@ -426,6 +485,13 @@
       renderCalendar();
       renderTimes();
     }
+
+    document.getElementById('prev-month').addEventListener('click', () => {
+      if (monthIdx > 0) { monthIdx--; renderAll(); }
+    });
+    document.getElementById('next-month').addEventListener('click', () => {
+      if (monthIdx < months.length - 1) { monthIdx++; renderAll(); }
+    });
 
     // Submit booking
     document.getElementById('booking-form').addEventListener('submit', async (e) => {
@@ -450,16 +516,35 @@
       };
 
       try {
-        // 1. Save to Supabase
-        const { error } = await supabaseClient
-          .from('bookings')
-          .insert([payload]);
-        if (error) throw error;
+        // 1. Save booking and reserve the times (atomic; fails if any time is taken)
+        const { error } = await supabaseClient.rpc('book_sessions', {
+          p_full_name: payload.full_name,
+          p_email: payload.email,
+          p_phone: payload.phone,
+          p_notes: payload.notes,
+          p_slots: validSlots
+        });
+
+        if (error) {
+          if (error.code === '23505') {
+            await loadBookedSlots();
+            sessionSelections = sessionSelections.map(s =>
+              s && bookedSet.has(slotKey(s.date, s.time)) ? null : s
+            );
+            activeSlotIndex = Math.max(0, sessionSelections.findIndex(s => s === null));
+            renderAll();
+            alert('Sorry, one of your selected times was just booked by someone else. Please choose another time.');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Confirm Booking';
+            return;
+          }
+          throw error;
+        }
 
         // 2. Send notification via Web3Forms (never blocks the redirect)
         try {
           const slotLines = validSlots
-            .map((s, i) => `Day ${i + 1}: ${s.label} at ${s.time} CST`)
+            .map((s, i) => `Day ${i + 1}: ${s.label} at ${s.time} CST (${s.duration} min)`)
             .join('\n');
 
           await fetch('https://api.web3forms.com/submit', {
@@ -467,13 +552,16 @@
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({
               access_key: WEB3FORMS_KEY,
-              subject: `New Booking: ${payload.full_name}`,
+              subject: 'New Crown Access Booking',
               from_name: 'Crown Access Bookings',
               name: payload.full_name,
               email: payload.email,
               phone: payload.phone || 'Not provided',
               message:
-                `Requested sessions:\n${slotLines}\n\n` +
+                `Name: ${payload.full_name}\n` +
+                `Email: ${payload.email}\n` +
+                `Phone: ${payload.phone || 'Not provided'}\n\n` +
+                `Confirmed sessions:\n${slotLines}\n\n` +
                 `Notes: ${payload.notes || 'None'}`
             })
           });
@@ -497,8 +585,12 @@
     });
 
     // Initialize
-    viewedDateStr = getDefaultDateStr();
-    renderAll();
+    (async function init() {
+      months = buildMonths();
+      await loadBookedSlots();
+      viewedDateStr = getDefaultDateStr();
+      renderAll();
+    })();
   </script>
 </body>
 </html>
