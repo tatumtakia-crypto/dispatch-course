@@ -57,7 +57,7 @@
     <div class="text-center mb-10">
       <h1 class="text-3xl sm:text-4xl font-black text-white mb-3">Schedule Your Sessions</h1>
       <p class="text-gray-400 text-sm sm:text-base max-w-lg mx-auto">
-        Select up to 3 days and times over the next 6 months (all times in CST). Sessions are 45 minutes. No payment required.
+        Select up to 3 days and times over the next 6 months (all times in CST). No payment required.
       </p>
     </div>
 
@@ -193,17 +193,13 @@
 
     // ---------- AVAILABILITY SETTINGS (edit here) ----------
     const MONTHS_AHEAD = 6;
-    const SESSION_MIN = 45;   // session length
-    const BUFFER_MIN = 15;    // gap after each session
-    const STEP_MIN = SESSION_MIN + BUFFER_MIN; // new slot every 60 min
-
-    // Times are minutes after midnight.
+    // Times are minutes after midnight. dur = session length in minutes.
     const WEEKDAY_WINDOWS = [
-      { start: 12 * 60, end: 17 * 60, step: STEP_MIN, dur: SESSION_MIN }, // 12, 1, 2, 3, 4 PM
-      { start: 19 * 60, end: 22 * 60, step: STEP_MIN, dur: SESSION_MIN }  // 7, 8, 9 PM
+      { start: 12 * 60, end: 15 * 60 + 30, step: 30, dur: 30 }, // 12:00 PM - 3:30 PM
+      { start: 19 * 60, end: 20 * 60,      step: 30, dur: 30 }  // 7:00 PM - 8:00 PM
     ];
     const WEEKEND_WINDOWS = [
-      { start: 11 * 60, end: 21 * 60, step: STEP_MIN, dur: SESSION_MIN }  // 11 AM - 8 PM starts
+      { start: 11 * 60, end: 21 * 60, step: 60, dur: 60 }        // 11 AM - 9 PM (last slot 8 PM)
     ];
     // --------------------------------------------------------
 
@@ -544,10 +540,10 @@
         // 2. Send notification via Web3Forms (never blocks the redirect)
         try {
           const slotLines = validSlots
-            .map((s, i) => `Day ${i + 1}: ${s.label} at ${s.time} CST (${s.duration} min)`)
+            .map((s, i) => `Day ${i + 1}: ${s.label} at ${s.time} CST`)
             .join('\n');
 
-          const res = await fetch('https://api.web3forms.com/submit', {
+          await fetch('https://api.web3forms.com/submit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({
@@ -562,14 +558,8 @@
                 `Notes: ${payload.notes || 'None'}`
             })
           });
-
-          const result = await res.json().catch(() => ({}));
-          console.log('Web3Forms response:', res.status, result);
-          if (!res.ok || result.success === false) {
-            console.error('Web3Forms failed:', res.status, result);
-          }
         } catch (mailErr) {
-          console.error('Web3Forms network error:', mailErr);
+          console.warn('Web3Forms notification failed:', mailErr);
         }
 
         // 3. Redirect to confirmation page
