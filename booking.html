@@ -169,7 +169,7 @@
         </button>
       </form>
 
-      <!-- Success State -->
+      <!-- Success State (fallback; normally the page redirects) -->
       <div id="success-state" class="hidden text-center py-10">
         <div class="w-16 h-16 bg-emerald-500/10 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto mb-5">
           <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -190,6 +190,8 @@
     const SUPABASE_URL = 'https://thzbqlumohwlxgbodopf.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRoemJxbHVtb2h3bHhnYm9kb3BmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2Mzg1MDMsImV4cCI6MjEwMDIxNDUwM30.oaLH3NqWFdAvzHm3PGyXMgxo4cFfF4BRSPTR90JcLOM';
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const WEB3FORMS_KEY = '06b0bff4-82b5-48ca-a1c7-dde406724229';
 
     // Get current date/time strictly in CST (America/Chicago)
     function getNowInCST() {
@@ -448,14 +450,43 @@
       };
 
       try {
+        // 1. Save to Supabase
         const { error } = await supabaseClient
           .from('bookings')
           .insert([payload]);
-
         if (error) throw error;
 
-        document.getElementById('booking-form').classList.add('hidden');
-        document.getElementById('success-state').classList.remove('hidden');
+        // 2. Send notification via Web3Forms (never blocks the redirect)
+        try {
+          const slotLines = validSlots
+            .map((s, i) => `Day ${i + 1}: ${s.label} at ${s.time} CST`)
+            .join('\n');
+
+          await fetch('https://api.web3forms.com/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              access_key: WEB3FORMS_KEY,
+              subject: `New Booking: ${payload.full_name}`,
+              from_name: 'Crown Access Bookings',
+              name: payload.full_name,
+              email: payload.email,
+              phone: payload.phone || 'Not provided',
+              message:
+                `Requested sessions:\n${slotLines}\n\n` +
+                `Notes: ${payload.notes || 'None'}`
+            })
+          });
+        } catch (mailErr) {
+          console.warn('Web3Forms notification failed:', mailErr);
+        }
+
+        // 3. Redirect to confirmation page
+        sessionStorage.setItem('crownBooking', JSON.stringify({
+          name: payload.full_name,
+          slots: validSlots
+        }));
+        window.location.href = 'confirmation.html';
 
       } catch (err) {
         console.error(err);
