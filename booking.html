@@ -293,16 +293,15 @@
     }
 
     async function loadBookedSlots() {
-      try {
-        const { data, error } = await supabaseClient
-          .from('booked_slots')
-          .select('slot_date, slot_time');
-        if (error) throw error;
-        bookedSet = new Set(data.map(r => slotKey(r.slot_date, r.slot_time)));
-      } catch (err) {
-        console.warn('Could not load booked slots:', err);
-      }
-    }
+  try {
+    const { data, error } = await supabaseClient.rpc('get_booked_slots');
+    if (error) throw error;
+    bookedSet = new Set(data.map(r => slotKey(r.slot_date, r.slot_time)));
+    console.log('Booked slots loaded:', bookedSet.size);
+  } catch (err) {
+    console.warn('Could not load booked slots:', err);
+  }
+}
 
     function renderSessionCards() {
       const container = document.getElementById('session-cards');
