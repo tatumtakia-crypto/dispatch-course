@@ -552,15 +552,12 @@
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({
               access_key: WEB3FORMS_KEY,
-              subject: 'New Crown Access Booking',
+              subject: `New Booking: ${payload.full_name}`,
               from_name: 'Crown Access Bookings',
               name: payload.full_name,
               email: payload.email,
               phone: payload.phone || 'Not provided',
               message:
-                `Name: ${payload.full_name}\n` +
-                `Email: ${payload.email}\n` +
-                `Phone: ${payload.phone || 'Not provided'}\n\n` +
                 `Confirmed sessions:\n${slotLines}\n\n` +
                 `Notes: ${payload.notes || 'None'}`
             })
