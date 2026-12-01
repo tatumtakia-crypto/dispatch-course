@@ -547,7 +547,7 @@
             .map((s, i) => `Day ${i + 1}: ${s.label} at ${s.time} CST (${s.duration} min)`)
             .join('\n');
 
-          await fetch('https://api.web3forms.com/submit', {
+          const res = await fetch('https://api.web3forms.com/submit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({
@@ -565,8 +565,14 @@
                 `Notes: ${payload.notes || 'None'}`
             })
           });
+
+          const result = await res.json().catch(() => ({}));
+          console.log('Web3Forms response:', res.status, result);
+          if (!res.ok || result.success === false) {
+            console.error('Web3Forms failed:', res.status, result);
+          }
         } catch (mailErr) {
-          console.warn('Web3Forms notification failed:', mailErr);
+          console.error('Web3Forms network error:', mailErr);
         }
 
         // 3. Redirect to confirmation page
