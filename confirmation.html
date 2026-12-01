@@ -14,8 +14,8 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
         </svg>
       </div>
-      <h1 class="text-2xl font-black mb-1">Booking Received!</h1>
-      <p id="greeting" class="text-gray-400 text-sm mb-6">We'll confirm your times shortly. Add them to your calendar below.</p>
+      <h1 class="text-2xl font-black mb-1">Booking Confirmed!</h1>
+      <p id="greeting" class="text-gray-400 text-sm mb-6">Your sessions are confirmed. Add them to your calendar below.</p>
 
       <div id="sessions" class="space-y-4 text-left"></div>
 
@@ -28,26 +28,26 @@
 
 <script>
 const TZ = 'America/Chicago';
-const DURATION_HOURS = 1;
 const EVENT_TITLE = 'Crown Access Session';
-const EVENT_LOCATION = '';   // add address or link if you have one
+const EVENT_LOCATION = '';
 
 const data = JSON.parse(sessionStorage.getItem('crownBooking') || 'null');
 if (!data || !data.slots?.length) {
-  window.location.replace('booking.html'); // change to your booking page filename
+  window.location.replace('booking.html');
 }
 
-function to24h(t) {
+// "12:30 PM" -> total minutes after midnight
+function toMinutes(t) {
   const [hm, ap] = t.split(' ');
-  let h = parseInt(hm.split(':')[0], 10);
+  let [h, m] = hm.split(':').map(Number);
   if (ap === 'PM' && h !== 12) h += 12;
   if (ap === 'AM' && h === 12) h = 0;
-  return h;
+  return h * 60 + m;
 }
 
-// Convert a Chicago wall-clock time to a real UTC Date (handles CST/CDT)
-function chicagoToUTC(y, m, d, h) {
-  const target = Date.UTC(y, m - 1, d, h);
+// Chicago wall-clock time -> real UTC Date (handles CST/CDT)
+function chicagoToUTC(y, m, d, minutes) {
+  const target = Date.UTC(y, m - 1, d, 0, minutes);
   let utc = target;
   const fmt = new Intl.DateTimeFormat('en-US', {
     timeZone: TZ, hourCycle: 'h23',
@@ -67,10 +67,10 @@ const esc = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
 
 function toEvent(slot) {
   const [y, m, d] = slot.date.split('-').map(Number);
-  const start = chicagoToUTC(y, m, d, to24h(slot.time));
-  const end = new Date(start.getTime() + DURATION_HOURS * 3600000);
+  const start = chicagoToUTC(y, m, d, toMinutes(slot.time));
+  const end = new Date(start.getTime() + (slot.duration || 45) * 60000);
   return { start, end, title: EVENT_TITLE, location: EVENT_LOCATION,
-           details: 'Session with Crown Access. Time is confirmed by email.' };
+           details: 'Your confirmed session with Crown Access.' };
 }
 
 function googleUrl(e) {
@@ -116,8 +116,9 @@ function downloadICS(events, filename) {
 }
 
 if (data) {
+  const first = data.name.split(' ')[0];
   document.getElementById('greeting').textContent =
-    `Thanks, ${data.name.split(' ')[0]}! We'll confirm your times shortly. Add them to your calendar below.`;
+    `${first}, your sessions are confirmed. Add them to your calendar below.`;
 
   const events = data.slots.map(toEvent);
   const wrap = document.getElementById('sessions');
@@ -129,7 +130,7 @@ if (data) {
     card.className = 'bg-black/40 border border-gray-800 rounded-xl p-4';
     card.innerHTML = `
       <div class="text-[11px] uppercase tracking-wider text-blue-400 font-bold mb-1">Session ${i + 1}</div>
-      <div class="font-bold">${slot.label} &middot; ${slot.time} CT</div>
+      <div class="font-bold">${slot.label} &middot; ${slot.time} CST</div>
       <div class="flex flex-col sm:flex-row gap-2 mt-3">
         <a href="${googleUrl(e)}" target="_blank" rel="noopener" class="${btn}">Google Calendar</a>
         <button type="button" data-ics="${i}" class="${btn}">Apple / Samsung (.ics)</button>
