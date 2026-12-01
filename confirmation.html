@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Booking Confirmed | Crown Access</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#080808] text-gray-100 min-h-screen">
+  <main class="max-w-xl mx-auto px-4 py-14">
+    <div class="bg-[#121212] border border-gray-800 rounded-2xl p-6 sm:p-8 text-center">
+      <div class="w-16 h-16 bg-emerald-500/10 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto mb-5">
+        <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+        </svg>
+      </div>
+      <h1 class="text-2xl font-black mb-1">Booking Received!</h1>
+      <p id="greeting" class="text-gray-400 text-sm mb-6">We'll confirm your times shortly. Add them to your calendar below.</p>
+
+      <div id="sessions" class="space-y-4 text-left"></div>
+
+      <button id="add-all" class="mt-6 w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm hidden">
+        Add all sessions (.ics)
+      </button>
+      <a href="portal.html" class="inline-block mt-4 text-sm text-gray-400 hover:text-white">← Back to portal</a>
+    </div>
+  </main>
+
+<script>
+const TZ = 'America/Chicago';
+const DURATION_HOURS = 1;
+const EVENT_TITLE = 'Crown Access Session';
+const EVENT_LOCATION = '';   // add address or link if you have one
+
+const data = JSON.parse(sessionStorage.getItem('crownBooking') || 'null');
+if (!data || !data.slots?.length) {
+  window.location.replace('booking.html'); // change to your booking page filename
+}
+
+function to24h(t) {
+  const [hm, ap] = t.split(' ');
+  let h = parseInt(hm.split(':')[0], 10);
+  if (ap === 'PM' && h !== 12) h += 12;
+  if (ap === 'AM' && h === 12) h = 0;
+  return h;
+}
+
+// Convert a Chicago wall-clock time to a real UTC Date (handles CST/CDT)
+function chicagoToUTC(y, m, d, h) {
+  const target = Date.UTC(y, m - 1, d, h);
+  let utc = target;
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(fmt.formatToParts(new Date(utc)).map(x => [x.type, x.value]));
+    const shown = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+    utc += target - shown;
+  }
+  return new Date(utc);
+}
+
+const stamp = d => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
+const esc = s => String(s).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+
+function toEvent(slot) {
+  const [y, m, d] = slot.date.split('-').map(Number);
+  const start = chicagoToUTC(y, m, d, to24h(slot.time));
+  const end = new Date(start.getTime() + DURATION_HOURS * 3600000);
+  return { start, end, title: EVENT_TITLE, location: EVENT_LOCATION,
+           details: 'Session with Crown Access. Time is confirmed by email.' };
+}
+
+function googleUrl(e) {
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+    `&text=${encodeURIComponent(e.title)}` +
+    `&dates=${stamp(e.start)}/${stamp(e.end)}` +
+    `&details=${encodeURIComponent(e.details)}` +
+    `&location=${encodeURIComponent(e.location)}`;
+}
+
+function outlookUrl(e) {
+  return 'https://outlook.live.com/calendar/0/deeplink/compose?path=/calendar/action/compose&rru=addevent' +
+    `&subject=${encodeURIComponent(e.title)}` +
+    `&startdt=${e.start.toISOString()}&enddt=${e.end.toISOString()}` +
+    `&body=${encodeURIComponent(e.details)}&location=${encodeURIComponent(e.location)}`;
+}
+
+function buildICS(events) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crown Access//Booking//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  events.forEach((e, i) => {
+    lines.push('BEGIN:VEVENT',
+      `UID:${Date.now()}-${i}@crownaccess`,
+      `DTSTAMP:${stamp(new Date())}`,
+      `DTSTART:${stamp(e.start)}`,
+      `DTEND:${stamp(e.end)}`,
+      `SUMMARY:${esc(e.title)}`,
+      `LOCATION:${esc(e.location)}`,
+      `DESCRIPTION:${esc(e.details)}`,
+      'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', 'DESCRIPTION:Session starting soon', 'END:VALARM',
+      'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+function downloadICS(events, filename) {
+  const blob = new Blob([buildICS(events)], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+if (data) {
+  document.getElementById('greeting').textContent =
+    `Thanks, ${data.name.split(' ')[0]}! We'll confirm your times shortly. Add them to your calendar below.`;
+
+  const events = data.slots.map(toEvent);
+  const wrap = document.getElementById('sessions');
+  const btn = 'flex-1 text-center text-xs font-semibold py-2.5 rounded-lg border border-gray-700 hover:border-blue-500 transition';
+
+  events.forEach((e, i) => {
+    const slot = data.slots[i];
+    const card = document.createElement('div');
+    card.className = 'bg-black/40 border border-gray-800 rounded-xl p-4';
+    card.innerHTML = `
+      <div class="text-[11px] uppercase tracking-wider text-blue-400 font-bold mb-1">Session ${i + 1}</div>
+      <div class="font-bold">${slot.label} &middot; ${slot.time} CT</div>
+      <div class="flex flex-col sm:flex-row gap-2 mt-3">
+        <a href="${googleUrl(e)}" target="_blank" rel="noopener" class="${btn}">Google Calendar</a>
+        <button type="button" data-ics="${i}" class="${btn}">Apple / Samsung (.ics)</button>
+        <a href="${outlookUrl(e)}" target="_blank" rel="noopener" class="${btn}">Outlook</a>
+      </div>`;
+    wrap.appendChild(card);
+  });
+
+  wrap.querySelectorAll('[data-ics]').forEach(b =>
+    b.addEventListener('click', () => {
+      const i = +b.dataset.ics;
+      downloadICS([events[i]], `crown-session-${i + 1}.ics`);
+    }));
+
+  if (events.length > 1) {
+    const all = document.getElementById('add-all');
+    all.classList.remove('hidden');
+    all.addEventListener('click', () => downloadICS(events, 'crown-sessions.ics'));
+  }
+}
+</script>
+</body>
+</html>
